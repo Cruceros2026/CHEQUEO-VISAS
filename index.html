@@ -1,10 +1,10 @@
-<!-- VERSIÓN 10 -->
+<!-- VERSIÓN 11 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Chequeo de Visas King George v10</title>
+<title>Chequeo de Visas King George v11</title>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -121,7 +121,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
     <div class="login-logo-txt">ILS TOURS</div>
     <div class="login-title-row">
       <div class="login-title">Chequeo de Visas</div>
-      <span class="login-version-badge">v10</span>
+      <span class="login-version-badge">v11</span>
     </div>
     <div class="login-sub">Silversea · King George</div>
     <div class="login-info-box">Escanea pasaporte y visa con el celular: la app identifica al pasajero y te dice si puede hacer el crucero (visa de doble entrada a Chile). Para crear una operación nueva debes subir la <b>Expected Guest List</b> de Silversea.</div>
@@ -138,7 +138,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
   <header>
     <div class="hdr-row">
       <div>
-        <div class="hdr-title">🛂 Chequeo de Visas <span class="login-version-badge">v10</span></div>
+        <div class="hdr-title">🛂 Chequeo de Visas <span class="login-version-badge">v11</span></div>
         <div class="hdr-sub" id="hdr-sub"></div>
       </div>
       <div class="row" style="gap:6px"><button class="hdr-btn" onclick="openQuick()">🔎 Consulta rápida</button><button class="hdr-btn" onclick="logout()">Salir</button></div>
@@ -237,7 +237,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
 
 <script>
 /* =========================================================
-   CHEQUEO DE VISAS — KING GEORGE  (v10)
+   CHEQUEO DE VISAS — KING GEORGE  (v11)
    Firebase: silversea-26-27  →  visacheck/<VOYAGE>/
      trip   {voyage, start, end, versions, updated}
      pax/<key>  datos del manifiesto + scan + result (liviano, en vivo)
@@ -964,13 +964,14 @@ function evaluate(p, trip){
   const end = trip.end || '', start = trip.start || '';
   const nat = effNat(p);
   const req = needsVisa(nat);
-  const pp = (p.scan && p.scan.passport) || null;
+  let pp = (p.scan && p.scan.passport) || null;
+  // un registro de pasaporte vacío (foto guardada sin datos) se ignora: no bloquea el resultado
+  if(pp && !pp.number && !pp.nat3 && !pp.expiry) pp = null;
   const doc = (p.scan && p.scan.doc) || null;
   if(!nat) add('warn','Nacionalidad no reconocida: revisar a mano.');
   if(nat==='XKX') add('warn','Chile no reconoce a Kosovo: revisar con Silversea.');
   // pasaporte
   if(pp){
-    if(!pp.number && !pp.nat3) add('warn','Foto del pasaporte guardada sin datos: completar con "Ingresar o corregir datos a mano".');
     if(p.passport && pp.number && p.passport.replace(/O/g,'0') !== pp.number.replace(/O/g,'0'))
       add('warn','El pasaporte presentado ('+pp.number+') es distinto al del manifiesto ('+p.passport+'): avisar a Silversea.');
     if(p.nat3 && pp.nat3 && p.nat3!==pp.nat3) add('warn','Nacionalidad del pasaporte ('+natName(pp.nat3)+') distinta a la del manifiesto ('+natName(p.nat3)+').');
@@ -978,7 +979,7 @@ function evaluate(p, trip){
       if(end && pp.expiry < end) add('fail','Pasaporte vence el '+fmtDate(pp.expiry)+', antes del término del crucero.');
       else if(end && pp.expiry < addMonths(end,6)) add('warn','Pasaporte vence el '+fmtDate(pp.expiry)+' (menos de 6 meses después del viaje).');
       else add('ok','Pasaporte vigente hasta '+fmtDate(pp.expiry)+'.');
-    } else add('warn','Falta la fecha de vencimiento del pasaporte.');
+    } else if(!req) add('warn','Falta la fecha de vencimiento del pasaporte.');
     if(!pp.mrzOk) add('ok','Datos del pasaporte ingresados a mano por '+(pp.staff||'staff')+'.');
   }
   if(!req){
