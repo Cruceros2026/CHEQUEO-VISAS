@@ -1,10 +1,10 @@
-<!-- VERSIÓN 8 -->
+<!-- VERSIÓN 10 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Chequeo de Visas King George v8</title>
+<title>Chequeo de Visas King George v10</title>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -121,7 +121,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
     <div class="login-logo-txt">ILS TOURS</div>
     <div class="login-title-row">
       <div class="login-title">Chequeo de Visas</div>
-      <span class="login-version-badge">v8</span>
+      <span class="login-version-badge">v10</span>
     </div>
     <div class="login-sub">Silversea · King George</div>
     <div class="login-info-box">Escanea pasaporte y visa con el celular: la app identifica al pasajero y te dice si puede hacer el crucero (visa de doble entrada a Chile). Para crear una operación nueva debes subir la <b>Expected Guest List</b> de Silversea.</div>
@@ -138,7 +138,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
   <header>
     <div class="hdr-row">
       <div>
-        <div class="hdr-title">🛂 Chequeo de Visas <span class="login-version-badge">v8</span></div>
+        <div class="hdr-title">🛂 Chequeo de Visas <span class="login-version-badge">v10</span></div>
         <div class="hdr-sub" id="hdr-sub"></div>
       </div>
       <div class="row" style="gap:6px"><button class="hdr-btn" onclick="openQuick()">🔎 Consulta rápida</button><button class="hdr-btn" onclick="logout()">Salir</button></div>
@@ -187,7 +187,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
   <div class="row" style="justify-content:space-between"><h2 id="scan-title">Escanear documento</h2><button class="btn sm sec" onclick="closeScan()">Cerrar</button></div>
   <div id="scan-for" class="muted"></div>
   <div class="scanbox" id="scan-input-box" style="margin-top:10px">
-    <div style="font-size:14px;margin-bottom:8px">Toma la foto de la <b>página del pasaporte con las 2 líneas de &lt;&lt;&lt;</b> o de la <b>visa</b>. Que se vean completas, derechas y sin reflejo.</div>
+    <div style="font-size:14px;margin-bottom:8px">Para pasajeros que requieren visa basta con la foto de la <b>visa</b> (idealmente con la TUM al lado). Para los demás, la <b>página del pasaporte con las 2 líneas de &lt;&lt;&lt;</b>. Que se vean completas, derechas y sin reflejo.</div>
     <label class="btn" style="display:inline-block">📷 Tomar foto
       <input type="file" accept="image/*" capture="environment" class="hidden" onchange="onScanPhoto(this)">
     </label>
@@ -237,7 +237,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
 
 <script>
 /* =========================================================
-   CHEQUEO DE VISAS — KING GEORGE  (v8)
+   CHEQUEO DE VISAS — KING GEORGE  (v10)
    Firebase: silversea-26-27  →  visacheck/<VOYAGE>/
      trip   {voyage, start, end, versions, updated}
      pax/<key>  datos del manifiesto + scan + result (liviano, en vivo)
@@ -990,7 +990,7 @@ function evaluate(p, trip){
   }
   // requiere visa
   if(!doc){
-    add('pend','Requiere visa de doble entrada para Chile'+(EXEMPT_DOCS[nat]?' (o '+EXEMPT_DOCS[nat].map(d=>DOC_TYPES[d]).join(' / ')+' con 6+ meses de vigencia)':'')+(PA_RES.has(nat)?' (o residencia permanente en Colombia, México o Perú)':'')+'. Falta escanear el documento.');
+    add('pend','Requiere visa de doble entrada para Chile'+(EXEMPT_DOCS[nat]?' (o '+EXEMPT_DOCS[nat].map(d=>DOC_TYPES[d]).join(' / ')+' con 6+ meses de vigencia)':'')+(PA_RES.has(nat)?' (o residencia permanente en Colombia, México o Perú)':'')+'. Falta escanear la visa (no es necesario escanear el pasaporte).');
     return finish(msgs, 'pend');
   }
   const ref6 = doc.entryDate || start || ymd(new Date());
@@ -1031,7 +1031,6 @@ function evaluate(p, trip){
     else add('ok','Residencia permanente en país de la Alianza del Pacífico: exento de visa.');
   }
   else add('warn','Documento "otro": revisar a mano si permite entrar dos veces a Chile.');
-  if(!pp) add('warn','Falta escanear el pasaporte.');
   if(!doc.mrzOk && t!=='CHL_SINGLE') add('ok','Datos del documento ingresados a mano por '+(doc.staff||'staff')+'.');
   return finish(msgs, null);
 }
@@ -1102,6 +1101,7 @@ function paxCard(k,p){
     '<div class="pax-meta">Suite '+escapeHtml(p.suite||'—')+' · '+escapeHtml(natName(effNat(p)))+' · Pas. '+escapeHtml(p.passport||'—')+(docs.length?' · '+docs.join(' · '):'')+'</div></div>' +
     '<span class="badge '+LV[lv][1]+'">'+(p.removed?'Fuera de la lista':LV[lv][0])+'</span></div>' +
     (p.change ? '<div class="pax-meta" style="color:var(--warn)">🔁 '+escapeHtml(p.change)+'</div>' : '') +
+    ((p.scan&&p.scan.doc&&(p.scan.doc.entryDate||p.scan.doc.stayUntil)) ? '<div class="pax-meta">🪪 TUM: '+(p.scan.doc.entryDate?'entró '+fmtDate(p.scan.doc.entryDate):'')+(p.scan.doc.stayUntil?' · puede estar hasta <b>'+fmtDate(p.scan.doc.stayUntil)+'</b>':'')+'</div>' : '') +
     (top.length ? '<ul class="msgs">'+top.map(m=>'<li>'+ICON[m.l]+' '+escapeHtml(m.t)+'</li>').join('')+'</ul>' : '') +
     '<div class="pax-actions"><button class="btn sm" onclick="openScan(\''+k+'\')">📷 Escanear</button><button class="btn sm sec" onclick="openPax(\''+k+'\')">Ver detalle</button></div></div>';
 }
@@ -1116,7 +1116,7 @@ async function openPax(k){
     '<div class="muted">Suite '+escapeHtml(p.suite||'—')+' · Nac. '+fmtDate(p.dob)+' · Manifiesto: '+escapeHtml(p.natTxt||'—')+' · Pas. '+escapeHtml(p.passport||'—')+'</div>' +
     verdictHtml(p,res) + (needsVisa(effNat(p)) && !sd ? visaNeedHtml(effNat(p), sp&&sp.expiry) : '') +
     (sp ? '<div class="muted"><b>Pasaporte escaneado:</b> '+escapeHtml(sp.number)+' · vence '+fmtDate(sp.expiry)+' · '+escapeHtml(sp.staff)+' '+escapeHtml(sp.ts)+(sp.notes?' · '+escapeHtml(sp.notes):'')+'</div>' : '') +
-    (sd ? '<div class="muted"><b>'+escapeHtml(DOC_TYPES[sd.type])+':</b> '+escapeHtml(sd.number||'')+(sd.category?' · cat. '+escapeHtml(sd.category):'')+' · vence '+fmtDate(sd.expiry)+(sd.stayDays?' · '+escapeHtml(sd.stayDays)+' días':'')+(sd.entryDate?' · entrada '+fmtDate(sd.entryDate):'')+' · '+escapeHtml(sd.staff)+' '+escapeHtml(sd.ts)+(sd.notes?' · '+escapeHtml(sd.notes):'')+'</div>' : '') +
+    (sd ? '<div class="muted"><b>'+escapeHtml(DOC_TYPES[sd.type])+':</b> '+escapeHtml(sd.number||'')+(sd.category?' · cat. '+escapeHtml(sd.category):'')+' · vence '+fmtDate(sd.expiry)+(sd.stayDays?' · '+escapeHtml(sd.stayDays)+' días':'')+(sd.entryDate?' · <b>TUM entrada '+fmtDate(sd.entryDate)+'</b>':'')+(sd.stayUntil?' · <b>TUM puede estar hasta '+fmtDate(sd.stayUntil)+'</b>':'')+' · '+escapeHtml(sd.staff)+' '+escapeHtml(sd.ts)+(sd.notes?' · '+escapeHtml(sd.notes):'')+'</div>' : '') +
     '<div class="thumbs" id="pax-photos"><span class="muted">Cargando fotos…</span></div>' +
     '<hr class="sep"><h3 style="margin:0 0 6px;font-size:14px">Decisión manual (opcional)</h3>' +
     '<div class="muted">Úsala si revisaste el caso y quieres dejar el estado final distinto al automático (ej. Silversea confirmó la extensión).</div>' +
@@ -1165,6 +1165,7 @@ function visaStatusText(p){
   else parts.push(DOC_TYPES[d.type]);
   if(d.stayDays) parts.push(d.stayDays+' Days');
   if(d.entryDate) parts.push(dmyShort(d.entryDate));
+  if(d.stayUntil) parts.push('TUM until '+dmyShort(d.stayUntil));
   return parts.join(' | ');
 }
 function exportExcel(){
