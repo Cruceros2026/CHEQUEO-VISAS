@@ -1,15 +1,17 @@
-<!-- VERSIÓN 1 -->
+<!-- VERSIÓN 6 -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Chequeo de Visas King George v1</title>
+<title>Chequeo de Visas King George v6</title>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.css">
+<script src="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.js"></script>
 <style>
 :root{--navy:#132743;--teal:#1a7a8a;--teal-d:#155f6d;--bg:#f2f5f8;--card:#fff;--line:#e1e6ec;--muted:#6b7684;
 --ok:#1f8a4c;--ok-bg:#e6f6ec;--warn:#b26a00;--warn-bg:#fff4df;--fail:#c0392b;--fail-bg:#fdecea;--pend:#6a4fb3;--pend-bg:#efeafb}
@@ -85,6 +87,21 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
 .info{background:#eaf3ff;border:1px solid #cfe4fb;color:#1a5fa8;border-radius:10px;padding:10px 12px;font-size:13px;margin:8px 0}
 .sep{border:none;border-top:1px solid var(--line);margin:12px 0}
 .hidden{display:none!important}
+.crop-wrap{height:58vh;background:#111;border-radius:12px;overflow:hidden;margin-top:10px}
+.crop-wrap img{display:block;max-width:100%}
+.crop-tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.crop-tools .btn{min-width:44px}
+.cropper-view-box{outline:2px solid #4ec9e1}
+.cropper-line,.cropper-point{background-color:#4ec9e1}
+.cropper-point{width:14px!important;height:14px!important;opacity:1}
+#m-zoom{z-index:70}
+#m-zoom .modal{max-width:900px}
+.need{border-radius:12px;padding:12px 14px;margin:10px 0;font-size:13.5px;line-height:1.45;border:1px solid}
+.need h4{margin:0 0 6px;font-size:15px}
+.need ul{margin:6px 0 0;padding-left:18px}
+.need-free{background:var(--ok-bg);border-color:#bfe5cc;color:#145c33}
+.need-req{background:#fff7e8;border-color:#f1d39a;color:#5e3b00}
+.need-unk{background:#f3f4f6;border-color:#d8dce2;color:#374151}
 .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
 @media(max-width:600px){.stats{grid-template-columns:repeat(3,1fr)}.grid2{grid-template-columns:1fr}}
 </style>
@@ -104,13 +121,15 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
     <div class="login-logo-txt">ILS TOURS</div>
     <div class="login-title-row">
       <div class="login-title">Chequeo de Visas</div>
-      <span class="login-version-badge">v1</span>
+      <span class="login-version-badge">v6</span>
     </div>
     <div class="login-sub">Silversea · King George</div>
     <div class="login-info-box">Escanea pasaporte y visa con el celular: la app identifica al pasajero y te dice si puede hacer el crucero (visa de doble entrada a Chile). Para crear una operación nueva debes subir la <b>Expected Guest List</b> de Silversea.</div>
     <input class="login-input login-input-id" id="op-id-input" type="text" placeholder="ID de operación (ej: EV261207)" />
     <input class="login-input" id="staff-name-input" type="text" placeholder="Tu nombre completo" />
     <button class="login-btn" onclick="login()">Ingresar a la operación →</button>
+    <button class="login-btn" style="background:#fff;color:#1a7a8a;border:1px solid #1a7a8a;margin-top:10px" onclick="openQuick()">🔎 Consulta rápida de pasaporte</button>
+    <div style="font-size:11.5px;color:#8b93a1;margin-top:6px">Sin operación ni lista: escanea cualquier pasaporte y te dice qué visa necesita.</div>
   </div>
 </div>
 
@@ -119,10 +138,10 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
   <header>
     <div class="hdr-row">
       <div>
-        <div class="hdr-title">🛂 Chequeo de Visas <span class="login-version-badge">v1</span></div>
+        <div class="hdr-title">🛂 Chequeo de Visas <span class="login-version-badge">v6</span></div>
         <div class="hdr-sub" id="hdr-sub"></div>
       </div>
-      <button class="hdr-btn" onclick="logout()">Salir</button>
+      <div class="row" style="gap:6px"><button class="hdr-btn" onclick="openQuick()">🔎 Consulta rápida</button><button class="hdr-btn" onclick="logout()">Salir</button></div>
     </div>
   </header>
   <div class="wrap">
@@ -177,9 +196,37 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
     </label>
     <div class="progress" id="scan-progress"></div>
   </div>
+  <div id="crop-box" class="hidden">
+    <div class="info" style="margin-top:10px">Ajusta el recuadro sobre la <b>zona de la visa o las líneas &lt;&lt;&lt;</b>. Puedes hacer zoom con dos dedos (o los botones) y mover la foto.</div>
+    <div class="crop-wrap"><img id="crop-img" alt=""></div>
+    <div class="crop-tools">
+      <button class="btn sm sec" onclick="cropZoom(0.2)">🔍＋</button>
+      <button class="btn sm sec" onclick="cropZoom(-0.2)">🔍－</button>
+      <button class="btn sm sec" onclick="cropRotate(-90)">⟲</button>
+      <button class="btn sm sec" onclick="cropRotate(90)">⟳</button>
+      <button class="btn sm sec" onclick="cropAll()">Toda la foto</button>
+    </div>
+    <div class="row" style="margin-top:10px;justify-content:center">
+      <button class="btn" onclick="confirmCrop()">✔ Leer zona seleccionada</button>
+      <button class="btn sec" onclick="cancelCrop()">Cancelar</button>
+    </div>
+  </div>
   <div id="scan-result"></div>
 </div></div>
 
+<div class="modal-bg" id="m-zoom"><div class="modal">
+  <div class="row" style="justify-content:space-between"><h2>🔍 Ver documento</h2><button class="btn sm sec" onclick="closeZoom()">Cerrar</button></div>
+  <div class="muted">Zoom con dos dedos o con los botones; arrastra para moverte por la foto.</div>
+  <div class="crop-wrap" style="height:70vh"><img id="zoom-img" alt=""></div>
+  <div class="crop-tools">
+    <button class="btn sm sec" onclick="zoomBy(0.3)">🔍＋</button>
+    <button class="btn sm sec" onclick="zoomBy(-0.3)">🔍－</button>
+    <button class="btn sm sec" onclick="zoomRot(-90)">⟲</button>
+    <button class="btn sm sec" onclick="zoomRot(90)">⟳</button>
+    <button class="btn sm sec" onclick="zoomReset()">Ajustar</button>
+  </div>
+</div></div>
+<datalist id="country-list"></datalist>
 <div class="modal-bg" id="m-pax"><div class="modal" id="pax-modal-body"></div></div>
 <div class="modal-bg" id="m-text"><div class="modal">
   <div class="row" style="justify-content:space-between"><h2 id="text-title"></h2><button class="btn sm sec" onclick="closeModal('m-text')">Cerrar</button></div>
@@ -189,7 +236,7 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px;font-we
 
 <script>
 /* =========================================================
-   CHEQUEO DE VISAS — KING GEORGE  (v1)
+   CHEQUEO DE VISAS — KING GEORGE  (v6)
    Firebase: silversea-26-27  →  visacheck/<VOYAGE>/
      trip   {voyage, start, end, versions, updated}
      pax/<key>  datos del manifiesto + scan + result (liviano, en vivo)
@@ -502,10 +549,12 @@ function prep(img, opt){
   ctx.putImageData(d,0,0);
   return c;
 }
-async function readMRZ(dataUrl){
+async function readMRZ(dataUrl, cropped){
   const img = await loadImg(dataUrl);
   const w = await getWorker();
-  const tries = [ {top:0.5,bottom:1}, {top:0,bottom:1}, {top:0,bottom:0.5,rot:180}, {top:0,bottom:1,rot:90}, {top:0,bottom:1,rot:270} ];
+  const tries = cropped
+    ? [ {top:0,bottom:1}, {top:0.5,bottom:1}, {top:0,bottom:1,rot:180}, {top:0,bottom:1,rot:90}, {top:0,bottom:1,rot:270} ]
+    : [ {top:0.5,bottom:1}, {top:0,bottom:1}, {top:0,bottom:0.5,rot:180}, {top:0,bottom:1,rot:90}, {top:0,bottom:1,rot:270} ];
   let best = null;
   for(let i=0;i<tries.length;i++){
     setProg('Buscando líneas MRZ (intento '+(i+1)+' de '+tries.length+')…');
@@ -518,7 +567,56 @@ async function readMRZ(dataUrl){
 }
 
 /* ---------- ESCANEO ---------- */
+/* ---------- CONSULTA RÁPIDA: cualquier pasaporte, sin lista, no se guarda nada ---------- */
+let quickMode = false;
+function openQuick(){
+  openScan(null); quickMode = true;
+  document.getElementById('scan-title').textContent = '🔎 Consulta rápida de pasaporte';
+  document.getElementById('scan-for').innerHTML = 'Escanea cualquier pasaporte, esté o no en la lista. Según la nacionalidad te digo qué necesita para entrar a Chile y hacer el viaje con 2 entradas. <b>No se guarda nada.</b>';
+  document.getElementById('scan-result').innerHTML = quickManualHtml('');
+  fillCountryList();
+}
+function fillCountryList(){
+  const dl = document.getElementById('country-list'); if(dl.options.length) return;
+  const names = Array.from(new Set(Object.values(COUNTRIES.names))).sort((a,b)=>a.localeCompare(b));
+  dl.innerHTML = names.map(n=>'<option value="'+escapeHtml(n)+'">').join('');
+}
+function quickManualHtml(val){
+  return '<label class="f">¿No se puede escanear? Escribe la nacionalidad del pasaporte</label>' +
+    '<input type="text" id="q-nat" list="country-list" placeholder="ej. China, India, Philippines…" value="'+escapeHtml(val)+'" oninput="quickByName()">' +
+    '<div id="q-need"></div>';
+}
+function quickByName(){
+  const v = document.getElementById('q-nat').value.trim();
+  const a3 = natToA3(v);
+  document.getElementById('q-need').innerHTML = !v ? '' : (a3 ? visaNeedHtml(a3).replace('<b>Siguiente paso:</b> escanear la visa que presente.','') : '<div class="muted" style="margin-top:6px">Sigue escribiendo o elige de la lista…</div>');
+}
+function showQuickResult(m){
+  document.getElementById('scan-input-box').classList.remove('hidden');
+  let h = '<div class="thumbs"><img src="'+lastPhoto+'" onclick="openZoom(lastPhoto)"></div><button class="btn sm sec" style="margin-top:6px" onclick="openZoom(lastPhoto)">🔍 Ver foto con zoom</button>';
+  const type = identifyDoc(m);
+  if(!m){
+    h += '<div class="alert">No pude leer las líneas &lt;&lt;&lt;. Prueba otra foto marcando solo esas 2 líneas, o escribe la nacionalidad abajo.</div>' + quickManualHtml('');
+  } else if(type!=='PASSPORT'){
+    h += '<div class="alert">Esto parece una <b>'+escapeHtml(DOC_TYPES[type]||'visa')+'</b>, no un pasaporte. Para la consulta escanea la página del pasaporte con las 2 líneas de &lt;&lt;&lt;.</div>' + quickManualHtml('');
+  } else {
+    const end = trip.end || '';
+    let exp = '';
+    if(m.expiry){
+      const lim = end || ymd(new Date());
+      if(m.expiry < lim) exp = '<div class="alert" style="background:var(--fail-bg);border-color:#f3b4ad;color:#8e2117">❌ El pasaporte vence el '+fmtDate(m.expiry)+(end?', antes del término del crucero':' (ya vencido)')+'.</div>';
+      else if(m.expiry < addMonths(lim,6)) exp = '<div class="alert">⚠️ El pasaporte vence el '+fmtDate(m.expiry)+' (menos de 6 meses).</div>';
+    }
+    h += '<div class="info"><b>'+escapeHtml(m.surname)+', '+escapeHtml(m.given)+'</b><br>Nacionalidad: <b>'+escapeHtml(natName(m.nat))+'</b> · Pasaporte N° '+escapeHtml(m.number)+' · Vence '+fmtDate(m.expiry) +
+      (m.bad.length ? '<br>⚠️ Revisar con zoom: '+m.bad.join(', ')+' (no cuadró el dígito verificador)' : '') + '</div>' +
+      exp + visaNeedHtml(m.nat, m.expiry).replace('<b>Siguiente paso:</b> escanear la visa que presente.','<b>Siguiente paso:</b> pedirle la visa o el documento que la reemplace.') +
+      '<details style="margin-top:6px"><summary class="muted">¿La nacionalidad leída está mal? Corregirla</summary>' + quickManualHtml(natName(m.nat)) + '</details>';
+  }
+  document.getElementById('scan-result').innerHTML = h;
+}
+
 function openScan(key){
+  quickMode = false;
   modalOpen = true; scanForKey = key; lastScan=null; lastPhoto=null;
   const p = key ? paxDb[key] : null;
   document.getElementById('scan-title').textContent = p ? 'Escanear documento de ' + p.first + ' ' + p.surname : 'Escanear documento';
@@ -527,23 +625,75 @@ function openScan(key){
   document.getElementById('scan-input-box').classList.remove('hidden');
   document.getElementById('m-scan').style.display='flex';
 }
-function closeScan(){ document.getElementById('m-scan').style.display='none'; modalOpen=false; render(); }
+function closeScan(){ if(cropper){ cropper.destroy(); cropper=null; } document.getElementById('crop-box').classList.add('hidden'); document.getElementById('m-scan').style.display='none'; modalOpen=false; quickMode=false; if(voyage) render(); }
 function closeModal(id){ document.getElementById(id).style.display='none'; modalOpen=false; render(); }
 
+/* Paso 1: foto → recortador (zoom + recuadro). Paso 2: leer solo la zona elegida. */
+let cropper = null, zoomer = null, rawPhotoUrl = null;
 async function onScanPhoto(inp){
   const f = inp.files[0]; inp.value=''; if(!f) return;
   try{
     setProg('Preparando foto…');
-    let photo = await compressImage(f, 1400, 0.7);
-    if(photo.length > 900000) photo = await compressImage(f, 1200, 0.55);
-    lastPhoto = photo;
-    const full = await compressImage(f, 2200, 0.92); // para leer, más resolución
-    const m = await readMRZ(full);
-    lastScan = m;
-    setProg(m ? '' : '');
-    showScanResult(m);
-  }catch(err){ console.error(err); setProg('Error al leer la foto: ' + err.message); }
+    rawPhotoUrl = await compressImage(f, 3000, 0.92); // alta resolución para poder hacer zoom y leer
+    setProg('');
+    document.getElementById('scan-input-box').classList.add('hidden');
+    document.getElementById('scan-result').innerHTML = '';
+    document.getElementById('crop-box').classList.remove('hidden');
+    const img = document.getElementById('crop-img');
+    if(cropper){ cropper.destroy(); cropper=null; }
+    img.onload = ()=>{
+      cropper = new Cropper(img, { viewMode:1, dragMode:'move', autoCropArea:0.85, responsive:true, background:false,
+        toggleDragModeOnDblclick:false, zoomOnWheel:true, wheelZoomRatio:0.15 });
+    };
+    img.src = rawPhotoUrl;
+  }catch(err){ console.error(err); setProg('Error al abrir la foto: ' + err.message); }
 }
+function cropZoom(r){ if(cropper) cropper.zoom(r); }
+function cropRotate(d){ if(cropper) cropper.rotate(d); }
+function cropAll(){ if(!cropper) return; const c = cropper.getCanvasData(); cropper.setCropBoxData({left:c.left, top:c.top, width:c.width, height:c.height}); }
+function cancelCrop(){
+  if(cropper){ cropper.destroy(); cropper=null; }
+  document.getElementById('crop-box').classList.add('hidden');
+  document.getElementById('scan-input-box').classList.remove('hidden');
+}
+async function confirmCrop(){
+  if(!cropper) return;
+  const canvas = cropper.getCroppedCanvas({ maxWidth:2600, maxHeight:2600, fillColor:'#fff', imageSmoothingQuality:'high' });
+  cropper.destroy(); cropper=null;
+  document.getElementById('crop-box').classList.add('hidden');
+  document.getElementById('scan-input-box').classList.remove('hidden');
+  try{
+    const hi = canvas.toDataURL('image/jpeg', 0.92);
+    // foto que se guarda: la zona elegida, comprimida
+    lastPhoto = await shrinkDataUrl(hi, 1600, 0.75);
+    if(lastPhoto.length > 900000) lastPhoto = await shrinkDataUrl(hi, 1300, 0.6);
+    const m = await readMRZ(hi, true);
+    lastScan = m; setProg('');
+    if(quickMode){ showQuickResult(m); return; }
+    document.getElementById('scan-input-box').classList.add('hidden');
+    showScanResult(m);
+  }catch(err){ console.error(err); setProg('Error al leer: ' + err.message); }
+}
+async function shrinkDataUrl(src, maxSide, q){
+  const img = await loadImg(src);
+  const s = Math.min(1, maxSide/Math.max(img.width,img.height));
+  const c = document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+  const x = c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg', q);
+}
+/* Visor con zoom para leer números a ojo */
+function openZoom(src){
+  const m = document.getElementById('m-zoom'); m.style.display='flex';
+  const img = document.getElementById('zoom-img');
+  if(zoomer){ zoomer.destroy(); zoomer=null; }
+  img.onload = ()=>{ zoomer = new Cropper(img, { viewMode:0, dragMode:'move', autoCrop:false, background:false, guides:false, center:false,
+    highlight:false, cropBoxMovable:false, cropBoxResizable:false, toggleDragModeOnDblclick:false, wheelZoomRatio:0.15 }); };
+  img.src = src;
+}
+function zoomBy(r){ if(zoomer) zoomer.zoom(r); }
+function zoomRot(d){ if(zoomer) zoomer.rotate(d); }
+function zoomReset(){ if(zoomer) zoomer.reset(); }
+function closeZoom(){ if(zoomer){ zoomer.destroy(); zoomer=null; } document.getElementById('m-zoom').style.display='none'; }
 
 function matchPax(m){
   const list = Object.entries(paxDb).filter(([k,p])=>!p.removed);
@@ -569,15 +719,17 @@ function showScanResult(m){
   if(m && !target){ const r = matchPax(m); if(r){ target=r.key; how=r.how; } }
   const p = target ? paxDb[target] : null;
   let h = '<hr class="sep">';
-  h += '<div class="thumbs"><img src="'+lastPhoto+'"></div>';
+  h += '<div class="thumbs"><img src="'+lastPhoto+'" onclick="openZoom(lastPhoto)" title="Ver con zoom"></div>' +
+       '<button class="btn sm sec" style="margin-top:6px" onclick="openZoom(lastPhoto)">🔍 Ver foto con zoom para leer los números</button>';
   if(!m){
-    h += '<div class="alert">No pude leer las líneas MRZ (las de &lt;&lt;&lt;). Prueba otra foto más cerca y sin reflejo, o completa los datos a mano.</div>';
+    h += '<div class="alert">No pude leer las líneas MRZ (las de &lt;&lt;&lt;). Prueba de nuevo marcando solo las 2 líneas de &lt;&lt;&lt; en el recuadro, o abre la foto con zoom (🔍) y completa los datos a mano.</div>';
     docType = scanForKey ? (paxDb[scanForKey].scan&&paxDb[scanForKey].scan.passport ? 'CHL_MULTI':'PASSPORT') : 'PASSPORT';
   } else {
     h += '<div class="info"><b>Documento detectado:</b> ' + (docType==='PASSPORT'?'Pasaporte':DOC_TYPES[docType]) + ' · emitido por ' + escapeHtml(natName(m.issuer)) +
       '<br>' + escapeHtml(m.surname) + ', ' + escapeHtml(m.given) + ' · Nac. ' + fmtDate(m.dob) + ' · Nacionalidad ' + escapeHtml(natName(m.nat)) +
       '<br>N° ' + escapeHtml(m.number) + ' · Vence ' + fmtDate(m.expiry) +
       (m.bad.length ? '<br>⚠️ Revisar a mano: ' + m.bad.join(', ') + ' (no cuadró el dígito verificador)' : '<br>✓ Datos verificados con dígitos de control') + '</div>';
+    if(docType==='PASSPORT') h += visaNeedHtml(m.nat, m.expiry);
   }
   // selección de pasajero
   const opts = Object.entries(paxDb).filter(([k,x])=>!x.removed).sort((a,b)=>(a[1].surname+a[1].first).localeCompare(b[1].surname+b[1].first))
@@ -589,7 +741,7 @@ function showScanResult(m){
     Object.entries(DOC_TYPES).map(([k,v])=>'<option value="'+k+'"'+(k===docType?' selected':'')+'>'+v+'</option>').join('') + '</select>';
   h += '<div class="grid2">' +
     '<div><label class="f">N° documento</label><input type="text" id="sc-num" value="'+escapeHtml(m?m.number:'')+'"></div>' +
-    '<div><label class="f">Vencimiento</label><input type="date" id="sc-exp" value="'+(m?m.expiry:'')+'"></div>' +
+    '<div><label class="f" id="lbl-exp">Vencimiento</label><input type="date" id="sc-exp" value="'+(m?m.expiry:'')+'"></div>' +
     '<div class="pp-only"><label class="f">Nacionalidad (pasaporte)</label><input type="text" id="sc-nat" value="'+escapeHtml(m?natName(m.nat):'')+'"></div>' +
     '<div class="pp-only"><label class="f">Fecha de nacimiento</label><input type="date" id="sc-dob" value="'+(m?m.dob:'')+'"></div>' +
     '</div>';
@@ -600,7 +752,7 @@ function showScanResult(m){
     '<div class="f-entry"><label class="f">Fecha de entrada a Chile (timbre PDI)</label><input type="date" id="sc-entry"></div>' +
     '</div>';
   h += '<label class="f">Notas</label><input type="text" id="sc-notes" placeholder="opcional">';
-  h += '<div class="row" style="margin-top:12px"><button class="btn" onclick="saveScan()">💾 Guardar y verificar</button><label class="btn sec" style="display:inline-block">📷 Repetir foto<input type="file" accept="image/*" capture="environment" class="hidden" onchange="onScanPhoto(this)"></label></div>';
+  h += '<div class="row" style="margin-top:12px"><button class="btn" onclick="saveScan()">💾 Guardar y verificar</button><label class="btn sec" style="display:inline-block">📷 Otra foto<input type="file" accept="image/*" capture="environment" class="hidden" onchange="onScanPhoto(this)"></label></div>';
   box.innerHTML = h;
   toggleDocFields();
 }
@@ -610,6 +762,7 @@ function toggleDocFields(){
   document.getElementById('doc-extra').classList.toggle('hidden', t==='PASSPORT');
   document.querySelectorAll('.f-cat').forEach(e=>e.classList.toggle('hidden', !(t==='US_VISA'||t==='CAN_VISA')));
   document.querySelectorAll('.f-chl').forEach(e=>e.classList.toggle('hidden', !(t==='CHL_MULTI'||t==='CHL_SINGLE')));
+  document.getElementById('lbl-exp').textContent = (t==='CHL_MULTI'||t==='CHL_SINGLE') ? 'Válida hasta (fecha límite para entrar)' : 'Vencimiento';
   if(t==='CHL_SINGLE') document.getElementById('sc-entries').value='S';
   if(t==='CHL_MULTI') document.getElementById('sc-entries').value='M';
 }
@@ -651,14 +804,64 @@ function showVerdict(key, p, res, type){
   document.getElementById('scan-input-box').classList.add('hidden');
   const needDoc = needsVisa(effNat(p)) && !(p.scan&&p.scan.doc);
   document.getElementById('scan-result').innerHTML =
+    (type==='PASSPORT' ? '<div class="muted" style="margin-top:8px"><b>Paso 1 ✔ Pasaporte guardado.</b>'+(needDoc?' Paso 2: su visa.':'')+'</div>' + visaNeedHtml(effNat(p), p.scan&&p.scan.passport&&p.scan.passport.expiry) : '') +
     verdictHtml(p,res) +
     '<div class="row">' +
-    (needDoc ? '<button class="btn" onclick="nextDoc(\''+key+'\')">📷 Ahora escanear su visa</button>' : '') +
-    (type==='PASSPORT' || needDoc ? '' : '') +
+    (needDoc ? '<button class="btn" onclick="nextDoc(\''+key+'\')">📷 Paso 2: escanear su visa</button>' : '') +
     '<button class="btn sec" onclick="openScan(null)">Escanear otro pasajero</button>' +
     '<button class="btn sec" onclick="closeScan()">Listo</button></div>';
 }
 function nextDoc(key){ openScan(key); }
+
+/* ---------- PLAZOS: Cuadro de visas resumido 2025, consulado.gob.cl ----------
+   Países con visa: días máximos de estadía con visa simple / múltiple ('-' = el cuadro no ofrece visa múltiple).
+   Países sin visa: 90 días de Permanencia Transitoria, salvo los indicados en FREE_DAYS. */
+const VISA_DAYS = {};
+'AFG 30 60;AGO 30 90;XXA 30 90;XXB 30 90;XXC 30 90;SAU 30 90;DZA 90 90;ARM 21 90;AZE 30 90;BHR 30 30;BGD 90 90;BLR 30 90;BEN 30 60;BTN 30 90;BWA 90 90;BRN 90 90;BFA 30 90;BDI 30 90;CPV 30 90;KHM 30 30;CMR 30 60;QAT 30 30;TCD 30 90;CHN 90 90;COD 90 90;COG 30 60;PRK 90 90;CIV 90 -;CUB 30 30;DJI 30 -;DMA 90 90;EGY 30 30;ERI 30 90;SWZ 90 90;ETH 30 60;PHL 60 90;GAB 90 90;GMB 30 -;GHA 90 90;GIN 60 60;GNB 30 -;GNQ 30 60;HTI 30 -;IND 90 90;IRQ 30 -;IRN 30 90;COM 30 -;MHL 90 90;SLB 30 -;JOR 90 90;KAZ 30 90;KEN 90 90;KGZ 90 90;KIR 30 90;XKX 90 90;KWT 30 30;LAO 30 -;LSO 90 90;LBN 30 90;LBR 30 60;LBY 90 -;MDG 30 60;MWI 90 90;MDV 30 90;MLI 30 60;MAR 90 90;MRT 90 90;FSM 30 60;MOZ 30 90;MMR 30 90;NAM 90 -;NRU 30 -;NPL 90 90;NER 30 -;NGA 30 60;OMN 30 60;PAK 30 90;PLW 90 90;PSE 90 90;PNG 60 60;CAF 30 -;DOM 30 30;RWA 30 90;WSM 30 30;STP 30 60;SEN 30 60;SYC 90 90;SLE 30 -;SYR 90 90;SOM 30 -;LKA 90 90;SDN 90 90;SSD 90 90;TZA 90 90;TJK 30 30;TLS 30 60;TGO 30 -;TUN 90 90;TKM 30 90;TUV 90 90;UGA 90 90;UZB 90 90;VUT 30 30;VEN 90 -;YEM 60 -;ZMB 90 90;ZWE 90 90'.split(';').forEach(x=>{ const [a,s,m]=x.split(' '); VISA_DAYS[a]={s:+s, m: m==='-'?null:+m}; });
+const FREE_DAYS = {BLZ:30, IDN:60, MAC:30, MYS:30, SGP:30};
+function freeDays(nat){ return FREE_DAYS[nat] || 90; }
+function minDate(a,b){ return !a ? b : (!b ? a : (a<b?a:b)); }
+
+/* ---------- QUÉ NECESITA PARA ENTRAR A CHILE (según nacionalidad del pasaporte) ---------- */
+function plazosHtml(lines){ return '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(0,0,0,.15)"><b>📅 Plazos</b><ul>'+lines.map(l=>'<li>'+l+'</li>').join('')+'</ul></div>'; }
+function visaNeedHtml(nat, ppExp){
+  const start = trip.start || '', end = trip.end || '';
+  if(!nat) return '<div class="need need-unk"><h4>❓ Nacionalidad no reconocida</h4>No pude determinar la nacionalidad. Revisa el pasaporte con zoom y escríbela en el campo "Nacionalidad".</div>';
+  const name = escapeHtml(natName(nat));
+  if(nat==='XKX') return '<div class="need need-req"><h4>⚠️ Kosovo</h4>Chile no reconoce el pasaporte de Kosovo. Consultar con Silversea antes del embarque.</div>';
+  if(!needsVisa(nat)){
+    const d = freeDays(nat); const L = [];
+    L.push('<b>Fecha máxima para entrar:</b> no tiene fecha límite de visa; solo necesita el pasaporte vigente' + (ppExp ? ' (vence el <b>'+fmtDate(ppExp)+'</b>)' : '') + '.');
+    L.push('<b>Plazo máximo de estadía:</b> <b>'+d+' días</b> desde cada entrada (Permanencia Transitoria que otorga la PDI). Nunca más allá del vencimiento del pasaporte.');
+    if(start){ const lim = minDate(addDays(start,d), ppExp); L.push('Si entra el '+fmtDate(start)+', puede estar en Chile hasta el <b>'+fmtDate(lim)+'</b>.' + (end && lim < end ? ' ⚠️ <b>No alcanza hasta el fin del crucero ('+fmtDate(end)+')</b>.' : '')); }
+    if(d<90) L.push('⚠️ '+name+' tiene un plazo más corto que el habitual (90 días).');
+    L.push('Al reingresar desde King George, la PDI normalmente le otorga un nuevo permiso de estadía.');
+    return '<div class="need need-free"><h4>🟢 '+name+': NO necesita visa para Chile</h4>Entra con su pasaporte vigente, también al volver de King George. No hay que escanear visa.' + plazosHtml(L) + '</div>';
+  }
+  const alts = [];
+  const ex = EXEMPT_DOCS[nat] || [];
+  if(ex.includes('US_VISA')) alts.push('<b>Visa de EE.UU.</b> vigente (cualquier categoría <b>excepto C</b> o tránsito) con <b>6+ meses</b> de vigencia');
+  if(ex.includes('CAN_VISA')) alts.push('<b>Visa de Canadá</b> vigente (no de tránsito) con <b>6+ meses</b> de vigencia');
+  if(ex.includes('GREEN_CARD')) alts.push('<b>Green Card</b> (residencia permanente EE.UU.) con <b>6+ meses</b> de vigencia');
+  if(PA_RES.has(nat)) alts.push('<b>Residencia permanente</b> en Colombia, México o Perú');
+  return '<div class="need need-req"><h4>🛂 '+name+': NECESITA VISA para entrar a Chile</h4>' +
+    'Debe tener <b>visa chilena de turismo de ENTRADA MÚLTIPLE</b> (doble entrada), porque sale a King George y vuelve a entrar a Chile. ' +
+    '<b>Una visa de una sola entrada NO sirve.</b> Revisar también que los días de estadía alcancen hasta el fin del crucero.' +
+    (alts.length ? '<br><br>En vez de la visa chilena, también puede presentar:<ul><li>'+alts.join('</li><li>')+'</li></ul>' : '') +
+    plazosHtml(reqPlazos(nat, name, ex, ppExp)) +
+    '<div style="margin-top:8px"><b>Siguiente paso:</b> escanear la visa que presente.</div></div>';
+}
+
+function reqPlazos(nat, name, ex, ppExp){
+  const V = VISA_DAYS[nat] || {}; const L = [];
+  L.push('<b>Vigencia de la visa (fecha máxima):</b> la que indica la visa chilena. Dentro de ese plazo tiene que <b>entrar, volver de King George y salir de Chile</b>. Si la vigencia termina antes del fin del crucero, no sirve aunque le queden días de estadía.');
+  L.push('<b>Los días de estadía se cuentan desde cada entrada</b> (no desde que se emitió la visa). La PDI los fija al entrar y quedan en la TUM / timbre.');
+  if(V.m) L.push('<b>Plazo máximo de estadía:</b> el que indica su visa. Para '+name+' la visa múltiple da <b>hasta '+V.m+' días</b> (la simple, '+V.s+' días).');
+  else L.push('<b>Plazo máximo de estadía:</b> el que indica su visa (simple: hasta '+(V.s||'?')+' días). ⚠️ <b>El cuadro consular no muestra visa múltiple para '+name+'</b>: confirmar con Silversea cómo hará las 2 entradas.');
+  if(ex.length) L.push('Si viaja con '+ex.map(d=>DOC_TYPES[d]).join(' / ')+': debe entrar a Chile <b>al menos 6 meses antes de que venza ese documento</b>; la estadía la fija la PDI al entrar (hasta 90 días).');
+  if(ppExp) L.push('Pasaporte vence el <b>'+fmtDate(ppExp)+'</b>: la estadía nunca puede pasar de esa fecha.');
+  return L;
+}
 
 /* ---------- MOTOR DE VERIFICACIÓN ---------- */
 function effNat(p){ return (p.scan && p.scan.passport && p.scan.passport.nat3) || p.nat3 || ''; }
@@ -685,7 +888,10 @@ function evaluate(p, trip){
     if(!pp.mrzOk) add('ok','Datos del pasaporte ingresados a mano por '+(pp.staff||'staff')+'.');
   }
   if(!req){
-    if(nat) add('ok', natName(nat)+': no requiere visa para Chile.');
+    if(nat){
+      add('ok', natName(nat)+': no requiere visa para Chile. Estadía máxima: '+freeDays(nat)+' días por entrada.');
+      if(start){ const lim = minDate(addDays(start, freeDays(nat)), pp && pp.expiry); if(end && lim < end) add('warn','Con '+freeDays(nat)+' días desde el '+fmtDate(start)+' solo puede estar hasta el '+fmtDate(lim)+', antes del fin del crucero.'); }
+    }
     return finish(msgs, pp ? null : 'free');
   }
   // requiere visa
@@ -699,11 +905,14 @@ function evaluate(p, trip){
   else if(t==='CHL_MULTI'){
     if(!doc.expiry) add('warn','Falta la fecha de vencimiento de la visa chilena.');
     else if(end && doc.expiry < end) add('fail','La visa chilena vence el '+fmtDate(doc.expiry)+', antes del término del crucero.');
-    else add('ok','Visa chilena múltiple vigente hasta '+fmtDate(doc.expiry)+'.');
+    else add('ok','Visa chilena múltiple vigente hasta '+fmtDate(doc.expiry)+': cubre la entrada, el regreso de King George y la salida.');
+    if(doc.expiry && doc.entryDate && doc.entryDate > doc.expiry) add('fail','La fecha de entrada ('+fmtDate(doc.entryDate)+') es posterior al vencimiento de la visa.');
+    const V = VISA_DAYS[nat]||{};
+    if(!doc.stayDays && V.m) add('ok','Plazo de estadía: el que indica la visa (para '+natName(nat)+' la múltiple da hasta '+V.m+' días). Anotar los días de la visa para calcularlo.');
     if(doc.entryDate && doc.stayDays){
       const until = addDays(doc.entryDate, doc.stayDays);
       if(end && until < end) add('warn','Su estadía permitida termina el '+fmtDate(until)+' ('+doc.stayDays+' días desde '+fmtDate(doc.entryDate)+'), antes del fin del crucero: debe pedir extensión en '+SERMIG_LINK);
-      else add('ok','Días de estadía alcanzan: hasta '+fmtDate(until)+'.');
+      else add('ok','Plazo máximo de estadía: hasta el '+fmtDate(until)+' ('+doc.stayDays+' días desde el '+fmtDate(doc.entryDate)+'). Alcanza para el crucero.');
     } else if(doc.stayDays || doc.entryDate) add('warn','Para calcular los días restantes faltan la fecha de entrada o los días permitidos.');
   }
   else if(t==='US_VISA' || t==='CAN_VISA' || t==='GREEN_CARD'){
@@ -715,7 +924,7 @@ function evaluate(p, trip){
         add('fail','Visa categoría '+doc.category+' (C / tránsito) no sirve como excepción. Necesita visa chilena de doble entrada.');
       else if(!doc.expiry) add('warn','Falta la fecha de vencimiento del documento.');
       else if(doc.expiry < addMonths(ref6,6)) add('fail', DOC_TYPES[t]+' vence el '+fmtDate(doc.expiry)+': necesita al menos 6 meses de vigencia al entrar a Chile ('+fmtDate(ref6)+').');
-      else add('ok', DOC_TYPES[t]+' vigente hasta '+fmtDate(doc.expiry)+' (6+ meses): exento de visa chilena, sirve para las dos entradas.');
+      else add('ok', DOC_TYPES[t]+' vigente hasta '+fmtDate(doc.expiry)+': exento de visa chilena, sirve para las dos entradas. Fecha máxima para entrar a Chile: '+fmtDate(addMonths(doc.expiry,-6))+' (6 meses antes del vencimiento). Estadía: la fija la PDI, hasta 90 días.');
       if(isVisa && !doc.category) add('warn','Indicar la categoría de la visa (no puede ser C ni de tránsito).');
     }
   }
@@ -808,7 +1017,7 @@ async function openPax(k){
   const sp = p.scan&&p.scan.passport, sd = p.scan&&p.scan.doc;
   b.innerHTML = '<div class="row" style="justify-content:space-between"><h2>'+escapeHtml(p.first+' '+p.surname)+'</h2><button class="btn sm sec" onclick="closeModal(\'m-pax\')">Cerrar</button></div>' +
     '<div class="muted">Suite '+escapeHtml(p.suite||'—')+' · Nac. '+fmtDate(p.dob)+' · Manifiesto: '+escapeHtml(p.natTxt||'—')+' · Pas. '+escapeHtml(p.passport||'—')+'</div>' +
-    verdictHtml(p,res) +
+    verdictHtml(p,res) + (needsVisa(effNat(p)) && !sd ? visaNeedHtml(effNat(p), sp&&sp.expiry) : '') +
     (sp ? '<div class="muted"><b>Pasaporte escaneado:</b> '+escapeHtml(sp.number)+' · vence '+fmtDate(sp.expiry)+' · '+escapeHtml(sp.staff)+' '+escapeHtml(sp.ts)+(sp.notes?' · '+escapeHtml(sp.notes):'')+'</div>' : '') +
     (sd ? '<div class="muted"><b>'+escapeHtml(DOC_TYPES[sd.type])+':</b> '+escapeHtml(sd.number||'')+(sd.category?' · cat. '+escapeHtml(sd.category):'')+' · vence '+fmtDate(sd.expiry)+(sd.stayDays?' · '+escapeHtml(sd.stayDays)+' días':'')+(sd.entryDate?' · entrada '+fmtDate(sd.entryDate):'')+' · '+escapeHtml(sd.staff)+' '+escapeHtml(sd.ts)+(sd.notes?' · '+escapeHtml(sd.notes):'')+'</div>' : '') +
     '<div class="thumbs" id="pax-photos"><span class="muted">Cargando fotos…</span></div>' +
@@ -821,7 +1030,7 @@ async function openPax(k){
   if(p.override) document.getElementById('ov-level').value = p.override.level;
   document.getElementById('m-pax').style.display='flex';
   const ph = (await ref.child('photos/'+k).once('value')).val()||{};
-  const imgs = ['passport','doc'].filter(x=>ph[x]).map(x=>'<img src="'+ph[x].data+'" title="'+x+'" onclick="openFull(this.src)">').join('');
+  const imgs = ['passport','doc'].filter(x=>ph[x]).map(x=>'<img src="'+ph[x].data+'" title="'+x+'" onclick="openZoom(this.src)">').join('');
   document.getElementById('pax-photos').innerHTML = imgs || '<span class="muted">Sin fotos.</span>';
 }
 function openFull(src){ const w = window.open(''); w.document.write('<img src="'+src+'" style="max-width:100%">'); }
